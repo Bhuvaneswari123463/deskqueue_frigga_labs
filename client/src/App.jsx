@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 
 const emptyForm = {
@@ -11,24 +11,64 @@ const emptyForm = {
 function App() {
   const [form, setForm] = useState(emptyForm)
   const [tickets, setTickets] = useState([])
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+
+    async function loadTickets() {
+      try {
+        const response = await fetch('/api/tickets')
+        if (!response.ok) {
+          throw new Error('Ticket loading failed.')
+        }
+
+        const loadedTickets = await response.json()
+        if (!Array.isArray(loadedTickets)) {
+          throw new Error('Ticket response was invalid.')
+        }
+
+        if (active) {
+          setTickets(loadedTickets)
+        }
+      } catch {
+        if (active) {
+          setError('Unable to load tickets. Please try again.')
+        }
+      }
+    }
+
+    loadTickets()
+    return () => {
+      active = false
+    }
+  }, [])
 
   function handleChange(event) {
     const { name, value } = event.target
     setForm((currentForm) => ({ ...currentForm, [name]: value }))
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    setError('')
 
-    setTickets((currentTickets) => [
-      {
-        ...form,
-        id: `${Date.now()}-${currentTickets.length}`,
-        createdAt: new Date().toLocaleString(),
-      },
-      ...currentTickets,
-    ])
-    setForm(emptyForm)
+    try {
+      const response = await fetch('/api/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      if (!response.ok) {
+        throw new Error('Ticket submission failed.')
+      }
+
+      const ticket = await response.json()
+      setTickets((currentTickets) => [ticket, ...currentTickets])
+      setForm(emptyForm)
+    } catch {
+      setError('Unable to submit ticket. Please try again.')
+    }
   }
 
   return (
@@ -111,6 +151,7 @@ function App() {
                 Submit ticket
                 <span aria-hidden="true">→</span>
               </button>
+              {error && <p className="form-note" role="alert">{error}</p>}
               <p className="form-note">Our team typically responds within one business day.</p>
             </form>
           </section>
